@@ -63,6 +63,8 @@ CI integrations at the repo root: `action.yml` (composite action: validates inpu
 
 `.github/workflows/ci.yml`: `lint` (ubuntu-latest only), `test` (matrix `os`: ubuntu-latest, macos-latest; runs `go test -race ./...`) and `docs-drift` (pull requests only; dogfooding: builds the tool from the checkout, `fetch-depth: 0`, runs `check --base origin/$BASE_REF --format github --warn-only`, base passed via `env:`), `permissions: contents: read`. Check names are `lint`, `docs-drift` and `test (ubuntu-latest)` / `test (macos-latest)`; `TestCIWorkflow` pins the structure. `docs-drift` stays `--warn-only` until the config has proven stable.
 
+`.github/workflows/dependabot-review.yml` requests the repository owner as reviewer on every Dependabot pull request; `dependabot_review_test.go` pins it.
+
 `.docdrift.yaml` in this repo is the dogfooding config (`docs`: `README.md`, `docs/*.md`; defaults otherwise, links come from implicit path references). `check --base origin/main` must report no drift on an unchanged branch.
 
 ## Release
