@@ -477,8 +477,10 @@ func TestCIWorkflow(t *testing.T) {
 	if !ok {
 		t.Fatal("test job missing")
 	}
-	if test.RunsOn != "${{ matrix.os }}" {
-		t.Errorf("test runs-on = %q, want ${{ matrix.os }}", test.RunsOn)
+	// Only the macOS leg of trusted events may reach the self-hosted Mac.
+	wantRunsOn := "${{ matrix.os == 'macos-latest' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && fromJSON('[\"self-hosted\",\"macOS\",\"ARM64\"]') || matrix.os }}"
+	if test.RunsOn != wantRunsOn {
+		t.Errorf("test runs-on = %q, want %q", test.RunsOn, wantRunsOn)
 	}
 	if len(test.Strategy.Matrix) != 1 {
 		t.Errorf("test matrix must have only the os axis: %v", test.Strategy.Matrix)
