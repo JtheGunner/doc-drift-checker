@@ -489,8 +489,12 @@ func TestCIWorkflow(t *testing.T) {
 		t.Errorf("test matrix os = %q, want ubuntu-latest,macos-latest", got)
 	}
 
-	var sawRace bool
+	var sawRace, sawCache bool
 	for _, step := range test.Steps {
+		// The self-hosted Mac must not upload its Go caches to the Actions cache.
+		if strings.HasPrefix(step.Uses, "actions/setup-go@") {
+			sawCache = step.With["cache"] == "${{ runner.environment == 'github-hosted' || runner.os != 'macOS' }}"
+		}
 		if strings.Contains(step.Run, "${{") {
 			t.Errorf("expression inside run block:\n%s", step.Run)
 		}
@@ -503,6 +507,9 @@ func TestCIWorkflow(t *testing.T) {
 	}
 	if !sawRace {
 		t.Error("test job needs a `go test -race ./...` step")
+	}
+	if !sawCache {
+		t.Error("setup-go must leave the Go cache of the self-hosted Mac alone")
 	}
 
 	docs, ok := w.Jobs["docs-drift"]
