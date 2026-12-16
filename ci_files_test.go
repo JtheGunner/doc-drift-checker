@@ -477,8 +477,10 @@ func TestCIWorkflow(t *testing.T) {
 	if !ok {
 		t.Fatal("test job missing")
 	}
-	if test.RunsOn != "${{ matrix.os }}" {
-		t.Errorf("test runs-on = %q, want ${{ matrix.os }}", test.RunsOn)
+	// Only the macOS leg of trusted events may reach the self-hosted Mac.
+	wantRunsOn := "${{ matrix.os == 'macos-latest' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && fromJSON('[\"self-hosted\",\"macOS\",\"ARM64\"]') || matrix.os }}"
+	if test.RunsOn != wantRunsOn {
+		t.Errorf("test runs-on = %q, want %q", test.RunsOn, wantRunsOn)
 	}
 	if len(test.Strategy.Matrix) != 1 {
 		t.Errorf("test matrix must have only the os axis: %v", test.Strategy.Matrix)
@@ -487,8 +489,12 @@ func TestCIWorkflow(t *testing.T) {
 		t.Errorf("test matrix os = %q, want ubuntu-latest,macos-latest", got)
 	}
 
-	var sawRace bool
+	var sawRace, sawCache bool
 	for _, step := range test.Steps {
+		// The self-hosted Mac must not upload its Go caches to the Actions cache.
+		if strings.HasPrefix(step.Uses, "actions/setup-go@") {
+			sawCache = step.With["cache"] == "${{ runner.environment == 'github-hosted' || runner.os != 'macOS' }}"
+		}
 		if strings.Contains(step.Run, "${{") {
 			t.Errorf("expression inside run block:\n%s", step.Run)
 		}
@@ -501,6 +507,9 @@ func TestCIWorkflow(t *testing.T) {
 	}
 	if !sawRace {
 		t.Error("test job needs a `go test -race ./...` step")
+	}
+	if !sawCache {
+		t.Error("setup-go must leave the Go cache of the self-hosted Mac alone")
 	}
 
 	docs, ok := w.Jobs["docs-drift"]
