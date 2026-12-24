@@ -338,6 +338,62 @@ func readStrict(t *testing.T, path string, out any) {
 	}
 }
 
+// The repository is public and a pull request can change its workflows, so
+// every job of every workflow must run on a GitHub-hosted runner.
+func TestWorkflowsUseOnlyGitHubHostedRunners(t *testing.T) {
+	hosted := map[string]bool{"ubuntu-latest": true, "macos-latest": true}
+	var files []string
+	for _, pattern := range []string{".github/workflows/*.yml", ".github/workflows/*.yaml"} {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, matches...)
+	}
+	if len(files) == 0 {
+		t.Fatal("no workflow files found")
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w struct {
+			Jobs map[string]struct {
+				RunsOn   any `yaml:"runs-on"`
+				Strategy struct {
+					Matrix map[string]any `yaml:"matrix"`
+				} `yaml:"strategy"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(data, &w); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if len(w.Jobs) == 0 {
+			t.Errorf("%s has no jobs", file)
+		}
+		for name, job := range w.Jobs {
+			runsOn, ok := job.RunsOn.(string)
+			switch {
+			case !ok:
+				t.Errorf("%s job %s: runs-on = %v, want one GitHub-hosted runner", file, name, job.RunsOn)
+			case runsOn == "${{ matrix.os }}":
+				values, _ := job.Strategy.Matrix["os"].([]any)
+				if len(values) == 0 {
+					t.Errorf("%s job %s: runs-on uses matrix.os without an os matrix", file, name)
+				}
+				for _, value := range values {
+					if s, _ := value.(string); !hosted[s] {
+						t.Errorf("%s job %s: matrix os %v is not a GitHub-hosted runner", file, name, value)
+					}
+				}
+			case !hosted[runsOn]:
+				t.Errorf("%s job %s: runs-on = %q, want a GitHub-hosted runner", file, name, runsOn)
+			}
+		}
+	}
+}
+
 func TestReleaseWorkflow(t *testing.T) {
 	var w releaseWorkflow
 	readStrict(t, ".github/workflows/release.yml", &w)
